@@ -1,0 +1,55 @@
+/* Import Tailwind's base styles */
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Custom global styles for a polished look */
+@layer base {
+  body {
+    @apply bg-gradient-to-br from-gray-900 via-gray-800 to-gray-900 text-white min-h-screen;
+  }
+}
+
+/* Custom component styles */
+@layer components {
+  .glass-effect {
+    @apply bg-white bg-opacity-10 backdrop-blur-lg border border-white border-opacity-20;
+  }
+
+  .btn-primary {
+    @apply bg-gradient-to-r from-blue-500 to-purple-600 hover:from-blue-600 hover:to-purple-700
+           text-white font-semibold py-3 px-6 rounded-lg transition-all duration-200
+           transform hover:scale-105 active:scale-95 shadow-lg;
+  }
+
+  .btn-secondary {
+    @apply bg-gray-700 hover:bg-gray-600 text-white font-semibold py-2 px-4 rounded-lg
+           transition-all duration-200 shadow-md;
+  }
+
+  .input-field {
+    @apply w-full px-4 py-3 bg-gray-800 bg-opacity-50 border border-gray-600 rounded-lg
+           text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500
+           focus:border-transparent transition-all duration-200;
+  }
+
+  .card {
+    @apply glass-effect rounded-xl p-6 shadow-2xl;
+  }
+}
+
+/* Custom animations */
+@keyframes shimmer {
+  0% {
+    background-position: -1000px 0;
+  }
+  100% {
+    background-position: 1000px 0;
+  }
+}
+
+.loading-shimmer {
+  animation: shimmer 2s infinite;
+  background: linear-gradient(to right, transparent 0%, rgba(255,255,255,0.1) 50%, transparent 100%);
+  background-size: 1000px 100%;
+}
