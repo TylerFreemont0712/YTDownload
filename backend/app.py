@@ -48,6 +48,10 @@ def get_video_info(url: str) -> Dict[str, Any]:
         'quiet': True,
         'no_warnings': True,
         'extract_flat': False,  # We want full info, not just basic metadata
+        # Add user agent to avoid YouTube blocking our requests
+        'user_agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+        # Use extractor args to help with age-restricted or problematic videos
+        'extractor_args': {'youtube': {'player_client': ['android', 'web']}},
     }
 
     with yt_dlp.YoutubeDL(ydl_opts) as ydl:
@@ -101,6 +105,9 @@ def get_playlist_info(url: str) -> Dict[str, Any]:
         'quiet': True,
         'no_warnings': True,
         'extract_flat': True,  # Just get basic info for each video, faster than full extraction
+        # Add user agent to avoid YouTube blocking our requests
+        'user_agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+        'extractor_args': {'youtube': {'player_client': ['android', 'web']}},
     }
 
     with yt_dlp.YoutubeDL(ydl_opts) as ydl:
@@ -197,11 +204,18 @@ def video_info():
         if not url:
             return jsonify({'error': 'URL is required'}), 400
 
+        # Log the request for debugging
+        print(f"Fetching info for URL: {url}")
+
         info = get_video_info(url)
         return jsonify(info)
 
     except Exception as e:
-        return jsonify({'error': str(e)}), 500
+        # Log the full error for debugging
+        import traceback
+        print(f"Error fetching video info: {str(e)}")
+        print(traceback.format_exc())
+        return jsonify({'error': f'Failed to fetch video info: {str(e)}'}), 500
 
 
 @app.route('/api/playlist-info', methods=['POST'])
@@ -218,11 +232,18 @@ def playlist_info():
         if not url:
             return jsonify({'error': 'URL is required'}), 400
 
+        # Log the request for debugging
+        print(f"Fetching playlist info for URL: {url}")
+
         info = get_playlist_info(url)
         return jsonify(info)
 
     except Exception as e:
-        return jsonify({'error': str(e)}), 500
+        # Log the full error for debugging
+        import traceback
+        print(f"Error fetching playlist info: {str(e)}")
+        print(traceback.format_exc())
+        return jsonify({'error': f'Failed to fetch playlist info: {str(e)}'}), 500
 
 
 @app.route('/api/download', methods=['POST'])
@@ -254,6 +275,9 @@ def download_video():
             'progress_hooks': [progress_hook(download_id)],
             'quiet': True,
             'no_warnings': True,
+            # Add headers to avoid YouTube blocking
+            'user_agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+            'extractor_args': {'youtube': {'player_client': ['android', 'web']}},
         }
 
         # Set format based on what user wants
@@ -331,6 +355,9 @@ def download_playlist():
             'quiet': True,
             'no_warnings': True,
             'ignoreerrors': True,  # Continue even if some videos fail
+            # Add headers to avoid YouTube blocking
+            'user_agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+            'extractor_args': {'youtube': {'player_client': ['android', 'web']}},
         }
 
         if format_type == 'audio':
