@@ -1,282 +1,111 @@
-# YouTube Downloader
+# YTDownload
 
-A modern, full-stack web application for downloading YouTube videos and playlists. Built with Python Flask backend and React frontend, featuring a sleek UI and comprehensive download options.
+A native desktop media downloader built with PyQt6 and yt-dlp. Hacker-terminal themed GUI focused on music extraction with full video download support.
 
-![YouTube Downloader](https://img.shields.io/badge/status-active-success.svg)
-![Python](https://img.shields.io/badge/python-3.8+-blue.svg)
-![React](https://img.shields.io/badge/react-18.2+-blue.svg)
+![Python](https://img.shields.io/badge/python-3.10+-blue.svg)
+![PyQt6](https://img.shields.io/badge/PyQt6-6.6+-green.svg)
+![yt-dlp](https://img.shields.io/badge/yt--dlp-latest-red.svg)
 
 ## Features
 
-### Core Functionality
-- **Video Download**: Download individual YouTube videos in various qualities
-- **Playlist Download**: Download entire playlists with a single click
-- **Audio Extraction**: Extract audio-only files in MP3 format
-- **Quality Selection**: Choose from multiple quality options (360p to 1080p+)
-- **Format Options**: Download as video (MP4) or audio (MP3)
+### Music Downloads (Primary)
+- **5 audio formats**: MP3, FLAC (lossless), WAV, OGG, M4A
+- **4 bitrate options**: 320kbps, 256kbps, 192kbps, 128kbps
+- **Batch downloads**: Paste multiple URLs for bulk extraction
+- **Playlist support**: Download entire playlists as individual tracks
 
-### User Experience
-- **Thumbnail Preview**: See video thumbnail before downloading
-- **Real-time Progress**: Live progress tracking with download speed and ETA
-- **Video Metadata**: Display title, uploader, duration, and view count
-- **Playlist Preview**: View all videos in a playlist before downloading
-- **Responsive Design**: Beautiful, modern UI that works on all devices
-- **Error Handling**: Clear error messages and validation
+### Video Downloads
+- **Quality selection**: 360p, 480p, 720p, 1080p, 1440p, 4K (2160p)
+- **Best available**: Auto-select highest quality option
+- **MP4 output**: Merged video+audio in MP4 container
 
-## Tech Stack
+### Download Queue
+- **Multiple concurrent downloads** (configurable 1-10)
+- **Real-time progress**: Per-item speed, ETA, and progress bar
+- **Cancel individual items** or cancel all at once
+- **Clear completed** downloads from the queue
 
-### Backend
-- **Flask**: Lightweight Python web framework
-- **yt-dlp**: Powerful YouTube download library
-- **Flask-CORS**: Handle cross-origin requests
-- **Python-dotenv**: Environment variable management
-
-### Frontend
-- **React 18**: Modern UI library
-- **Vite**: Fast build tool and dev server
-- **Tailwind CSS**: Utility-first CSS framework
-- **Axios**: HTTP client for API requests
-- **Lucide React**: Beautiful icon set
+### Interface
+- **Hacker/terminal theme**: Green-on-black monospace aesthetic
+- **3-tab layout**: Download, Queue, Settings
+- **Keyboard shortcuts**: Ctrl+V (paste+scan), Ctrl+D (download), Ctrl+Q (quit)
+- **Batch mode**: Paste multiple URLs, one per line
+- **URL scanning**: Preview metadata before downloading
 
 ## Project Structure
 
 ```
 YTDownload/
-├── backend/
-│   ├── app.py              # Flask application with API endpoints
-│   ├── requirements.txt    # Python dependencies
-│   ├── .env.example       # Environment variables template
-│   └── downloads/         # Downloaded files directory (auto-created)
-├── frontend/
-│   ├── src/
-│   │   ├── components/    # React components
-│   │   │   ├── VideoInfo.jsx
-│   │   │   ├── DownloadOptions.jsx
-│   │   │   ├── ProgressBar.jsx
-│   │   │   └── PlaylistView.jsx
-│   │   ├── App.jsx        # Main application component
-│   │   ├── main.jsx       # React entry point
-│   │   └── index.css      # Global styles with Tailwind
-│   ├── index.html
-│   ├── package.json
-│   ├── vite.config.js
-│   └── tailwind.config.js
-└── README.md
+├── main.py                  # Application entry point
+├── requirements.txt         # Python dependencies
+├── pyproject.toml           # Project config + pytest settings
+├── src/
+│   ├── app.py               # QApplication setup and theme application
+│   ├── main_window.py       # Main window with tabs and all UI
+│   ├── download_engine.py   # Core yt-dlp wrapper (formats, options, execution)
+│   ├── download_manager.py  # Queue manager with concurrency control
+│   ├── widgets.py           # Custom widgets (download items, stats bar)
+│   └── theme.py             # Hacker-style dark theme stylesheet
+├── tests/
+│   ├── conftest.py           # Shared fixtures (offscreen Qt platform)
+│   ├── test_download_engine.py  # 60 tests: formats, options, progress, downloads
+│   ├── test_download_manager.py # 27 tests: queue, batch, cancel, concurrency
+│   ├── test_widgets.py          # 28 tests: formatting, widget state, signals
+│   └── test_main_window.py      # 29 tests: UI, fetching, downloads, shortcuts
+└── backend/                 # (Legacy web app - retained for reference)
 ```
 
-## Installation & Setup
+## Installation
 
 ### Prerequisites
-- Python 3.8 or higher
-- Node.js 16 or higher
-- npm or yarn
+- Python 3.10+
+- FFmpeg (for audio extraction)
 
-### Backend Setup
+### Setup
 
-1. Navigate to the backend directory:
 ```bash
-cd backend
-```
-
-2. Create a virtual environment:
-```bash
-python -m venv venv
-```
-
-3. Activate the virtual environment:
-- **Windows**: `venv\Scripts\activate`
-- **macOS/Linux**: `source venv/bin/activate`
-
-4. Install Python dependencies:
-```bash
+# Install dependencies
 pip install -r requirements.txt
+
+# Run the application
+python main.py
 ```
 
-5. Create a `.env` file (optional):
+### Running Tests
+
 ```bash
-cp .env.example .env
+# Run all 164 tests
+QT_QPA_PLATFORM=offscreen python -m pytest tests/ -v
 ```
-
-6. Start the Flask server:
-```bash
-python app.py
-```
-
-The backend will run on `http://localhost:5000`
-
-### Frontend Setup
-
-1. Open a new terminal and navigate to the frontend directory:
-```bash
-cd frontend
-```
-
-2. Install Node dependencies:
-```bash
-npm install
-```
-
-3. Start the development server:
-```bash
-npm run dev
-```
-
-The frontend will run on `http://localhost:3000`
 
 ## Usage
 
-1. Open your browser and go to `http://localhost:3000`
-2. Paste a YouTube video or playlist URL in the input field
-3. Click "Get Info" to fetch video/playlist information
-4. Review the thumbnail and metadata
-5. Select your preferred format (Video or Audio) and quality
-6. Click "Download" to start the download
-7. Monitor real-time progress
-8. Find your downloaded files in the `backend/downloads/` directory
+1. Launch with `python main.py`
+2. Paste a YouTube URL in the target field
+3. Click **SCAN** to preview metadata
+4. Select format (Audio/Video) and quality/bitrate
+5. Click **START DOWNLOAD**
+6. Monitor progress in the **QUEUE** tab
+7. Files save to `~/YTDownloads/` (configurable in Settings)
 
-## API Endpoints
+### Batch Mode
+Click **+ BATCH MODE** to paste multiple URLs (one per line) for bulk downloads.
 
-### GET /api/health
-Health check endpoint to verify API is running
+### Keyboard Shortcuts
+| Key | Action |
+|-----|--------|
+| Ctrl+V | Paste URL and auto-scan |
+| Ctrl+D | Start download |
+| Ctrl+Q | Quit application |
 
-### POST /api/video-info
-Get information about a YouTube video
-```json
-Request: { "url": "https://youtube.com/watch?v=..." }
-Response: { "title", "duration", "thumbnail", "uploader", "view_count", "formats" }
-```
+## Supported Sites
 
-### POST /api/playlist-info
-Get information about a YouTube playlist
-```json
-Request: { "url": "https://youtube.com/playlist?list=..." }
-Response: { "title", "uploader", "video_count", "videos": [...] }
-```
-
-### POST /api/download
-Download a single video
-```json
-Request: {
-  "url": "https://youtube.com/watch?v=...",
-  "format": "video" | "audio",
-  "quality": "best" | "1080p" | "720p" | "480p" | "360p"
-}
-Response: { "download_id", "message" }
-```
-
-### POST /api/download-playlist
-Download entire playlist
-```json
-Request: {
-  "url": "https://youtube.com/playlist?list=...",
-  "format": "video" | "audio",
-  "quality": "best" | "1080p" | "720p" | "480p" | "360p"
-}
-Response: { "download_id", "message" }
-```
-
-### GET /api/progress/:download_id
-Get current progress of a download
-```json
-Response: {
-  "status": "downloading" | "completed" | "error",
-  "percent": 0-100,
-  "downloaded": bytes,
-  "total": bytes,
-  "speed": bytes_per_sec,
-  "filename": "path/to/file"
-}
-```
-
-## Development
-
-### Running in Development Mode
-
-Both servers support hot-reload for development:
-
-**Backend**: Changes to Python files will restart the Flask server automatically
-**Frontend**: Changes to React components will update instantly in the browser
-
-### Building for Production
-
-1. Build the frontend:
-```bash
-cd frontend
-npm run build
-```
-
-2. For production deployment, use a proper WSGI server like Gunicorn:
-```bash
-pip install gunicorn
-gunicorn -w 4 -b 0.0.0.0:5000 app:app
-```
-
-## Features Showcase
-
-### Video Download
-- Paste any YouTube video URL
-- Preview thumbnail and metadata
-- Choose quality (360p - 1080p+)
-- Download as video or extract audio only
-- Real-time progress with speed and ETA
-
-### Playlist Download
-- Support for full playlist downloads
-- Preview all videos in the playlist
-- Bulk download with single click
-- Organized in separate playlist folder
-- Individual progress tracking
-
-### Progress Tracking
-- Real-time download progress bar
-- Current speed and time remaining
-- Downloaded vs total file size
-- Visual feedback with animations
-- Success/error notifications
-
-## Notes
-
-- Downloads are saved to `backend/downloads/` directory
-- Playlist downloads are organized in subfolders by playlist name
-- Audio downloads are automatically converted to MP3 format
-- Large playlists may take significant time to download
-- Please respect copyright and only download content you have permission to use
-
-## Troubleshooting
-
-### Backend Issues
-- **Port already in use**: Change the port in `app.py`
-- **Module not found**: Make sure virtual environment is activated and dependencies are installed
-- **Download fails**: Check internet connection and YouTube URL validity
-
-### Frontend Issues
-- **Page won't load**: Ensure backend is running on port 5000
-- **CORS errors**: Check that Flask-CORS is properly installed
-- **Build fails**: Delete `node_modules` and run `npm install` again
-
-## Future Enhancements
-
-- [ ] User authentication and download history
-- [ ] Video preview/playback before download
-- [ ] Subtitle download support
-- [ ] Batch URL processing
-- [ ] Download queue management
-- [ ] Custom output directory selection
-- [ ] Advanced format options (WebM, MKV, etc.)
-- [ ] Integration with cloud storage
+Powered by yt-dlp, supporting 1000+ sites including YouTube, SoundCloud, Bandcamp, Vimeo, and more.
 
 ## License
 
-This project is provided for educational purposes. Please respect YouTube's Terms of Service and copyright laws.
-
-## Contributing
-
-Contributions are welcome! Feel free to submit issues and pull requests.
-
-## Author
-
-Created as a portfolio project demonstrating full-stack development skills with Python and React.
+This project is provided for educational purposes. Please respect content creators' rights and applicable copyright laws.
 
 ---
 
-**Disclaimer**: This tool is for personal use only. Users are responsible for ensuring they have the right to download and use any content.
+**Disclaimer**: This tool is for personal use only. Users are responsible for ensuring they have the right to download any content.
