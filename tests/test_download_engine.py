@@ -754,3 +754,99 @@ class TestVideoDownloadQualities:
         task = DownloadTask(format=DownloadFormat.VIDEO, quality="best", output_dir="/tmp")
         opts = _build_download_opts(task, None)
         assert "postprocessors" not in opts
+
+
+# ---- noplaylist flag tests ----
+
+class TestNoPlaylistFlag:
+    """Test that the noplaylist flag is correctly applied."""
+
+    def test_noplaylist_default_true(self):
+        task = DownloadTask()
+        assert task.noplaylist is True
+
+    def test_noplaylist_in_download_opts(self):
+        task = DownloadTask(noplaylist=True, output_dir="/tmp")
+        opts = _build_download_opts(task, None)
+        assert opts["noplaylist"] is True
+
+    def test_noplaylist_false_not_in_opts(self):
+        task = DownloadTask(noplaylist=False, output_dir="/tmp")
+        opts = _build_download_opts(task, None)
+        assert "noplaylist" not in opts
+
+    def test_noplaylist_with_audio(self):
+        task = DownloadTask(
+            format=DownloadFormat.AUDIO_MP3,
+            noplaylist=True,
+            output_dir="/tmp",
+        )
+        opts = _build_download_opts(task, None)
+        assert opts["noplaylist"] is True
+        assert opts["format"] == "bestaudio/best"
+
+    def test_noplaylist_with_video(self):
+        task = DownloadTask(
+            format=DownloadFormat.VIDEO,
+            quality="720",
+            noplaylist=True,
+            output_dir="/tmp",
+        )
+        opts = _build_download_opts(task, None)
+        assert opts["noplaylist"] is True
+        assert "720" in opts["format"]
+
+
+class TestFetchMediaInfoForceSingle:
+    """Test the force_single parameter of fetch_media_info."""
+
+    @patch("src.download_engine.yt_dlp.YoutubeDL")
+    def test_force_single_sets_noplaylist(self, mock_ydl_class):
+        mock_ydl = MagicMock()
+        mock_ydl_class.return_value.__enter__ = MagicMock(return_value=mock_ydl)
+        mock_ydl_class.return_value.__exit__ = MagicMock(return_value=False)
+        mock_ydl.extract_info.return_value = {
+            "title": "Single Video",
+            "uploader": "User",
+            "duration": 100,
+        }
+
+        fetch_media_info("https://youtube.com/watch?v=test", force_single=True)
+
+        # Check that noplaylist was set in the opts
+        call_args = mock_ydl_class.call_args
+        opts = call_args[0][0] if call_args[0] else call_args[1].get("params", {})
+        assert opts.get("noplaylist") is True
+
+    @patch("src.download_engine.yt_dlp.YoutubeDL")
+    def test_force_single_treats_playlist_as_single(self, mock_ydl_class):
+        """When force_single=True, even if entries exist, treat as single video."""
+        mock_ydl = MagicMock()
+        mock_ydl_class.return_value.__enter__ = MagicMock(return_value=mock_ydl)
+        mock_ydl_class.return_value.__exit__ = MagicMock(return_value=False)
+        # yt-dlp with noplaylist returns the single video, not playlist
+        mock_ydl.extract_info.return_value = {
+            "title": "Just This Video",
+            "uploader": "User",
+            "duration": 200,
+        }
+
+        info = fetch_media_info("https://youtube.com/watch?v=x&list=PLtest", force_single=True)
+        assert info.is_playlist is False
+        assert info.title == "Just This Video"
+
+    @patch("src.download_engine.yt_dlp.YoutubeDL")
+    def test_no_force_single_allows_playlist(self, mock_ydl_class):
+        mock_ydl = MagicMock()
+        mock_ydl_class.return_value.__enter__ = MagicMock(return_value=mock_ydl)
+        mock_ydl_class.return_value.__exit__ = MagicMock(return_value=False)
+        mock_ydl.extract_info.return_value = {
+            "_type": "playlist",
+            "title": "My Playlist",
+            "entries": [
+                {"url": "https://youtube.com/watch?v=1", "title": "Song 1", "id": "1"},
+            ],
+        }
+
+        info = fetch_media_info("https://youtube.com/playlist?list=test", force_single=False)
+        assert info.is_playlist is True

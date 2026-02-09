@@ -45,6 +45,7 @@ class DownloadManager(QObject):
         fmt: DownloadFormat = DownloadFormat.AUDIO_MP3,
         quality: str = "best",
         bitrate: str = "192",
+        noplaylist: bool = True,
     ) -> str:
         """Add a download to the queue. Returns the task ID."""
         task = DownloadTask(
@@ -54,6 +55,7 @@ class DownloadManager(QObject):
             quality=quality,
             bitrate=bitrate,
             output_dir=self.output_dir,
+            noplaylist=noplaylist,
         )
         self._tasks[task.id] = task
         self._queue.append(task.id)
@@ -67,6 +69,7 @@ class DownloadManager(QObject):
         fmt: DownloadFormat = DownloadFormat.AUDIO_MP3,
         quality: str = "best",
         bitrate: str = "192",
+        noplaylist: bool = True,
     ) -> list[str]:
         """Add multiple downloads. Each entry: {'url': ..., 'title': ...}."""
         ids = []
@@ -77,9 +80,27 @@ class DownloadManager(QObject):
                 fmt=fmt,
                 quality=quality,
                 bitrate=bitrate,
+                noplaylist=noplaylist,
             )
             ids.append(tid)
         return ids
+
+    def has_url(self, url: str) -> bool:
+        """Check if a URL is already in the queue (not completed/cancelled)."""
+        active_statuses = {
+            DownloadStatus.QUEUED,
+            DownloadStatus.FETCHING_INFO,
+            DownloadStatus.DOWNLOADING,
+            DownloadStatus.CONVERTING,
+        }
+        for task in self._tasks.values():
+            if task.url == url and task.progress.status in active_statuses:
+                return True
+        return False
+
+    def get_duplicate_urls(self, urls: list[str]) -> list[str]:
+        """Return which of the given URLs are already in the active queue."""
+        return [u for u in urls if self.has_url(u)]
 
     def cancel_task(self, task_id: str):
         """Cancel a specific task."""

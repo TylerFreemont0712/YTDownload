@@ -309,3 +309,79 @@ class TestProcessQueue:
         manager._process_queue()
         # The cancelled task should not trigger a new start_download_thread call
         assert mock_start.call_count == first_call_count
+
+
+class TestDuplicateDetection:
+    def test_has_url_empty_queue(self, manager):
+        assert manager.has_url("https://example.com") is False
+
+    def test_has_url_found(self, manager):
+        manager.add_download(url="https://example.com/video1")
+        assert manager.has_url("https://example.com/video1") is True
+
+    def test_has_url_not_found(self, manager):
+        manager.add_download(url="https://example.com/video1")
+        assert manager.has_url("https://example.com/video2") is False
+
+    def test_has_url_ignores_completed(self, manager):
+        tid = manager.add_download(url="https://example.com/done")
+        manager.get_task(tid).progress.status = DownloadStatus.COMPLETED
+        assert manager.has_url("https://example.com/done") is False
+
+    def test_has_url_ignores_cancelled(self, manager):
+        tid = manager.add_download(url="https://example.com/cancelled")
+        manager.get_task(tid).progress.status = DownloadStatus.CANCELLED
+        assert manager.has_url("https://example.com/cancelled") is False
+
+    def test_has_url_ignores_error(self, manager):
+        tid = manager.add_download(url="https://example.com/error")
+        manager.get_task(tid).progress.status = DownloadStatus.ERROR
+        assert manager.has_url("https://example.com/error") is False
+
+    def test_get_duplicate_urls(self, manager):
+        manager.add_download(url="https://example.com/a")
+        manager.add_download(url="https://example.com/b")
+
+        dupes = manager.get_duplicate_urls([
+            "https://example.com/a",
+            "https://example.com/c",
+            "https://example.com/b",
+        ])
+        assert "https://example.com/a" in dupes
+        assert "https://example.com/b" in dupes
+        assert "https://example.com/c" not in dupes
+
+    def test_get_duplicate_urls_empty(self, manager):
+        assert manager.get_duplicate_urls([]) == []
+
+    def test_get_duplicate_urls_none_found(self, manager):
+        dupes = manager.get_duplicate_urls(["https://example.com/new"])
+        assert dupes == []
+
+
+class TestNoPlaylistParam:
+    def test_add_download_noplaylist_default(self, manager):
+        tid = manager.add_download(url="https://example.com")
+        task = manager.get_task(tid)
+        assert task.noplaylist is True
+
+    def test_add_download_noplaylist_true(self, manager):
+        tid = manager.add_download(url="https://example.com", noplaylist=True)
+        task = manager.get_task(tid)
+        assert task.noplaylist is True
+
+    def test_add_download_noplaylist_false(self, manager):
+        tid = manager.add_download(url="https://example.com", noplaylist=False)
+        task = manager.get_task(tid)
+        assert task.noplaylist is False
+
+    def test_add_batch_noplaylist(self, manager):
+        entries = [{"url": "https://example.com/1"}, {"url": "https://example.com/2"}]
+        ids = manager.add_batch(entries, noplaylist=True)
+        for tid in ids:
+            assert manager.get_task(tid).noplaylist is True
+
+    def test_add_batch_noplaylist_false(self, manager):
+        entries = [{"url": "https://example.com/1"}]
+        ids = manager.add_batch(entries, noplaylist=False)
+        assert manager.get_task(ids[0]).noplaylist is False
