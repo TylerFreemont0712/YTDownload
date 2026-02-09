@@ -29,6 +29,7 @@ frontend/build/
 # Downloads
 backend/downloads/
 downloads/
+YTDownloads/
 
 # IDE
 .vscode/

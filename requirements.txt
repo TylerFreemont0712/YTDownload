@@ -1,0 +1,6 @@
+PyQt6>=6.6.0
+yt-dlp>=2024.12.06
+mutagen>=1.47.0
+pytest>=7.4.0
+pytest-qt>=4.2.0
+pytest-mock>=3.12.0
