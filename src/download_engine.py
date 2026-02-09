@@ -96,6 +96,7 @@ class DownloadTask:
     quality: str = "best"
     bitrate: str = "192"
     output_dir: str = ""
+    noplaylist: bool = True
     progress: DownloadProgress = field(default_factory=DownloadProgress)
     thread: Optional[threading.Thread] = None
     cancelled: bool = False
@@ -121,10 +122,19 @@ def _build_yt_dlp_opts():
     }
 
 
-def fetch_media_info(url: str) -> MediaInfo:
-    """Fetch metadata for a URL (single video or playlist)."""
+def fetch_media_info(url: str, force_single: bool = False) -> MediaInfo:
+    """Fetch metadata for a URL (single video or playlist).
+
+    Args:
+        url: The media URL to fetch info for.
+        force_single: If True, use noplaylist to force treating
+                      playlist URLs as single videos.
+    """
     opts = _build_yt_dlp_opts()
     opts["extract_flat"] = "in_playlist"
+
+    if force_single:
+        opts["noplaylist"] = True
 
     info = MediaInfo(url=url)
 
@@ -133,7 +143,7 @@ def fetch_media_info(url: str) -> MediaInfo:
         if data is None:
             raise ValueError("Could not extract info from URL")
 
-        if data.get("_type") == "playlist" or "entries" in data:
+        if not force_single and (data.get("_type") == "playlist" or "entries" in data):
             info.is_playlist = True
             info.playlist_title = data.get("title", "Unknown Playlist")
             entries = list(data.get("entries", []))
@@ -211,6 +221,9 @@ def _build_download_opts(task: DownloadTask, callback: Optional[Callable]) -> di
 
     output_template = os.path.join(task.output_dir, "%(title)s.%(ext)s")
     opts["outtmpl"] = output_template
+
+    if task.noplaylist:
+        opts["noplaylist"] = True
 
     if task.format == DownloadFormat.VIDEO:
         quality = task.quality

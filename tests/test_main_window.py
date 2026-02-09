@@ -216,6 +216,8 @@ class TestStartDownload:
         assert window.error_label.isVisible()
 
     def test_playlist_download(self, window, qtbot):
+        # Must check the playlist checkbox to expand playlists
+        window.playlist_checkbox.setChecked(True)
         window._current_info = MediaInfo(
             is_playlist=True,
             playlist_title="Test Playlist",
@@ -315,3 +317,190 @@ class TestFetchInfoWorker:
 
         with qtbot.waitSignal(worker.error, timeout=5000):
             worker.start()
+
+    @patch("src.main_window.fetch_media_info")
+    def test_worker_force_single(self, mock_fetch, qtbot):
+        info = MediaInfo(title="Single")
+        mock_fetch.return_value = info
+
+        worker = FetchInfoWorker("https://example.com", force_single=True)
+        with qtbot.waitSignal(worker.finished, timeout=5000):
+            worker.start()
+
+        mock_fetch.assert_called_once_with("https://example.com", force_single=True)
+
+
+class TestPlaylistCheckbox:
+    def test_playlist_checkbox_exists(self, window):
+        assert window.playlist_checkbox is not None
+
+    def test_playlist_checkbox_default_off(self, window):
+        assert window.playlist_checkbox.isChecked() is False
+
+    def test_playlist_off_forces_single_scan(self, window, qtbot):
+        """When playlist checkbox is OFF, scan should use force_single=True."""
+        window.url_input.setText("https://youtube.com/watch?v=test")
+        window.playlist_checkbox.setChecked(False)
+
+        with patch.object(FetchInfoWorker, "start"):
+            window._on_fetch_info()
+
+        # The worker should be created with force_single=True
+        assert window._fetch_worker.force_single is True
+
+    def test_playlist_on_allows_playlist_scan(self, window, qtbot):
+        """When playlist checkbox is ON, scan should use force_single=False."""
+        window.url_input.setText("https://youtube.com/playlist?list=test")
+        window.playlist_checkbox.setChecked(True)
+
+        with patch.object(FetchInfoWorker, "start"):
+            window._on_fetch_info()
+
+        assert window._fetch_worker.force_single is False
+
+    def test_playlist_off_single_url_download(self, window, qtbot):
+        """When playlist is OFF, downloading adds single task with noplaylist=True."""
+        window.url_input.setText("https://youtube.com/watch?v=test")
+        window.playlist_checkbox.setChecked(False)
+
+        window._on_start_download()
+
+        tasks = list(window.manager.tasks.values())
+        assert len(tasks) == 1
+        assert tasks[0].noplaylist is True
+
+    def test_playlist_off_ignores_scanned_playlist(self, window, qtbot):
+        """When playlist is OFF and scan found a playlist, download only the URL as single."""
+        window.url_input.setText("https://youtube.com/watch?v=test&list=PLtest")
+        window.playlist_checkbox.setChecked(False)
+        window._current_info = MediaInfo(
+            is_playlist=True,
+            playlist_title="Test Playlist",
+            playlist_count=10,
+            playlist_entries=[{"url": f"https://youtube.com/watch?v={i}", "title": f"Song {i}"} for i in range(10)],
+        )
+
+        window._on_start_download()
+
+        # Should NOT expand the playlist, just download the single URL
+        tasks = list(window.manager.tasks.values())
+        assert len(tasks) == 1
+        assert tasks[0].noplaylist is True
+
+    def test_playlist_on_expands_playlist(self, window, qtbot):
+        """When playlist is ON and scan found a playlist, download expands all entries."""
+        window.url_input.setText("https://youtube.com/playlist?list=PLtest")
+        window.playlist_checkbox.setChecked(True)
+        window._current_info = MediaInfo(
+            is_playlist=True,
+            playlist_title="Test Playlist",
+            playlist_count=3,
+            playlist_entries=[
+                {"url": "https://youtube.com/watch?v=1", "title": "Song 1"},
+                {"url": "https://youtube.com/watch?v=2", "title": "Song 2"},
+                {"url": "https://youtube.com/watch?v=3", "title": "Song 3"},
+            ],
+        )
+
+        window._on_start_download()
+
+        assert len(window.manager.tasks) == 3
+
+
+class TestBatchNoPlaylist:
+    def test_batch_forces_noplaylist(self, window, qtbot):
+        """Batch mode should always set noplaylist=True on each task."""
+        window.batch_toggle.setChecked(True)
+        window._toggle_batch_mode()
+        window.batch_input.setPlainText(
+            "https://youtube.com/watch?v=1\n"
+            "https://youtube.com/playlist?list=PLtest\n"
+        )
+
+        window._on_start_download()
+
+        for task in window.manager.tasks.values():
+            assert task.noplaylist is True
+
+    def test_batch_skips_duplicates(self, window, qtbot):
+        """Batch mode should skip URLs already in the queue."""
+        window.manager.add_download(url="https://youtube.com/watch?v=existing")
+
+        window.batch_toggle.setChecked(True)
+        window._toggle_batch_mode()
+        window.batch_input.setPlainText(
+            "https://youtube.com/watch?v=existing\n"
+            "https://youtube.com/watch?v=new\n"
+        )
+
+        window._on_start_download()
+
+        urls = [t.url for t in window.manager.tasks.values()]
+        assert urls.count("https://youtube.com/watch?v=existing") == 1
+        assert "https://youtube.com/watch?v=new" in urls
+
+    def test_batch_all_duplicates_shows_error(self, window, qtbot):
+        """If all batch URLs are duplicates, show error."""
+        window.manager.add_download(url="https://youtube.com/watch?v=a")
+
+        window.batch_toggle.setChecked(True)
+        window._toggle_batch_mode()
+        window.batch_input.setPlainText("https://youtube.com/watch?v=a\n")
+
+        window._on_start_download()
+
+        assert window.error_label.isVisible()
+        assert "already" in window.error_label.text().lower()
+
+
+class TestDuplicateUrlSingleMode:
+    def test_duplicate_single_url_blocked(self, window, qtbot):
+        """Adding a duplicate URL in single mode shows error."""
+        window.manager.add_download(url="https://youtube.com/watch?v=dup")
+
+        window.url_input.setText("https://youtube.com/watch?v=dup")
+        window._on_start_download()
+
+        assert window.error_label.isVisible()
+        assert "already" in window.error_label.text().lower()
+
+
+class TestPreviewPanel:
+    def test_preview_hidden_initially(self, window):
+        assert not window.preview_panel.isVisible()
+
+    def test_preview_shows_after_scan(self, window, qtbot):
+        info = MediaInfo(title="Test Video", uploader="User", duration=120)
+        window._current_info = info
+        window._on_info_fetched(info)
+
+        assert window.preview_panel.isVisible()
+        assert "Test Video" in window.preview_summary.text()
+
+    def test_preview_shows_playlist_count(self, window, qtbot):
+        window.playlist_checkbox.setChecked(True)
+        info = MediaInfo(
+            is_playlist=True,
+            playlist_title="My Playlist",
+            playlist_count=5,
+            playlist_entries=[
+                {"url": f"https://youtube.com/watch?v={i}", "title": f"Song {i}"}
+                for i in range(5)
+            ],
+        )
+        window._current_info = info
+        window._on_info_fetched(info)
+
+        assert window.preview_panel.isVisible()
+        assert "5" in window.preview_summary.text()
+
+    def test_preview_format_label_audio(self, window, qtbot):
+        window.audio_radio.setChecked(True)
+        label = window._get_format_label()
+        assert "MP3" in label
+        assert "320" in label
+
+    def test_preview_format_label_video(self, window, qtbot):
+        window.video_radio.setChecked(True)
+        label = window._get_format_label()
+        assert "Video" in label

@@ -8,6 +8,7 @@ from PyQt6.QtWidgets import (
     QLineEdit, QPushButton, QComboBox, QRadioButton, QButtonGroup,
     QScrollArea, QFrame, QFileDialog, QTabWidget, QTextEdit,
     QGroupBox, QSpinBox, QSizePolicy, QApplication, QMessageBox,
+    QCheckBox,
 )
 from PyQt6.QtCore import Qt, QTimer, pyqtSignal, QThread, QSize
 from PyQt6.QtGui import QFont, QIcon
@@ -29,13 +30,14 @@ class FetchInfoWorker(QThread):
     finished = pyqtSignal(object)
     error = pyqtSignal(str)
 
-    def __init__(self, url: str, parent=None):
+    def __init__(self, url: str, force_single: bool = False, parent=None):
         super().__init__(parent)
         self.url = url
+        self.force_single = force_single
 
     def run(self):
         try:
-            info = fetch_media_info(self.url)
+            info = fetch_media_info(self.url, force_single=self.force_single)
             self.finished.emit(info)
         except Exception as e:
             self.error.emit(str(e))
@@ -144,7 +146,7 @@ class MainWindow(QMainWindow):
 
         url_row = QHBoxLayout()
         self.url_input = QLineEdit()
-        self.url_input.setPlaceholderText("paste youtube URL here... (video, playlist, or channel)")
+        self.url_input.setPlaceholderText("paste youtube URL here... (video or playlist)")
         self.url_input.returnPressed.connect(self._on_fetch_info)
         url_row.addWidget(self.url_input, 1)
 
@@ -156,31 +158,46 @@ class MainWindow(QMainWindow):
 
         url_layout.addLayout(url_row)
 
-        # Batch URL input
-        batch_row = QHBoxLayout()
+        # Options row: batch toggle, playlist checkbox, paste
+        options_row = QHBoxLayout()
+        options_row.setSpacing(12)
+
         self.batch_toggle = QPushButton("+ BATCH MODE")
         self.batch_toggle.setProperty("class", "small")
         self.batch_toggle.setCheckable(True)
         self.batch_toggle.clicked.connect(self._toggle_batch_mode)
-        batch_row.addWidget(self.batch_toggle)
-        batch_row.addStretch()
+        options_row.addWidget(self.batch_toggle)
+
+        self.playlist_checkbox = QCheckBox("INCLUDE FULL PLAYLIST")
+        self.playlist_checkbox.setChecked(False)
+        self.playlist_checkbox.setToolTip(
+            "When OFF: each URL downloads only the single video it points to.\n"
+            "When ON: if the URL is a playlist, all videos in the playlist will be downloaded."
+        )
+        self.playlist_checkbox.toggled.connect(self._on_playlist_toggle_changed)
+        options_row.addWidget(self.playlist_checkbox)
+
+        options_row.addStretch()
 
         self.paste_btn = QPushButton("PASTE CLIPBOARD")
         self.paste_btn.setProperty("class", "small")
         self.paste_btn.clicked.connect(self._paste_from_clipboard)
-        batch_row.addWidget(self.paste_btn)
+        options_row.addWidget(self.paste_btn)
 
-        url_layout.addLayout(batch_row)
+        url_layout.addLayout(options_row)
 
         self.batch_input = QTextEdit()
-        self.batch_input.setPlaceholderText("one URL per line...")
+        self.batch_input.setPlaceholderText(
+            "one URL per line...\n"
+            "each URL downloads only its single video (playlist links are NOT expanded)"
+        )
         self.batch_input.setFixedHeight(100)
         self.batch_input.setVisible(False)
         url_layout.addWidget(self.batch_input)
 
         layout.addWidget(url_group)
 
-        # Info display
+        # Info display (scan result)
         self.info_panel = QFrame()
         self.info_panel.setProperty("class", "panel")
         self.info_panel.setVisible(False)
@@ -204,6 +221,37 @@ class MainWindow(QMainWindow):
         info_layout.addWidget(self.info_playlist)
 
         layout.addWidget(self.info_panel)
+
+        # Preview panel (what will be downloaded)
+        self.preview_panel = QFrame()
+        self.preview_panel.setProperty("class", "panel-accent")
+        self.preview_panel.setVisible(False)
+        preview_layout = QVBoxLayout(self.preview_panel)
+        preview_layout.setContentsMargins(12, 10, 12, 10)
+        preview_layout.setSpacing(4)
+
+        preview_header = QLabel("\u25b8 DOWNLOAD PREVIEW")
+        preview_header.setFont(QFont("Consolas", 11, QFont.Weight.Bold))
+        preview_header.setStyleSheet(f"color: {COLORS['cyan']}; font-size: 12px;")
+        preview_layout.addWidget(preview_header)
+
+        self.preview_summary = QLabel("")
+        self.preview_summary.setStyleSheet(f"color: {COLORS['text_white']}; font-size: 12px;")
+        self.preview_summary.setWordWrap(True)
+        preview_layout.addWidget(self.preview_summary)
+
+        self.preview_items = QLabel("")
+        self.preview_items.setStyleSheet(f"color: {COLORS['text_dim']}; font-size: 11px;")
+        self.preview_items.setWordWrap(True)
+        self.preview_items.setVisible(False)
+        preview_layout.addWidget(self.preview_items)
+
+        self.preview_warning = QLabel("")
+        self.preview_warning.setStyleSheet(f"color: {COLORS['orange']}; font-size: 11px;")
+        self.preview_warning.setVisible(False)
+        preview_layout.addWidget(self.preview_warning)
+
+        layout.addWidget(self.preview_panel)
 
         # Error display
         self.error_label = QLabel("")
@@ -474,9 +522,12 @@ class MainWindow(QMainWindow):
         self.fetch_btn.setText("...")
         self.error_label.setVisible(False)
         self.info_panel.setVisible(False)
+        self.preview_panel.setVisible(False)
         self._current_info = None
 
-        self._fetch_worker = FetchInfoWorker(url)
+        # If playlist checkbox is OFF, force single-video scan
+        force_single = not self.playlist_checkbox.isChecked()
+        self._fetch_worker = FetchInfoWorker(url, force_single=force_single)
         self._fetch_worker.finished.connect(self._on_info_fetched)
         self._fetch_worker.error.connect(self._on_info_error)
         self._fetch_worker.start()
@@ -506,6 +557,7 @@ class MainWindow(QMainWindow):
             self.info_playlist.setVisible(False)
 
         self.info_panel.setVisible(True)
+        self._update_preview()
 
     def _on_info_error(self, error_msg: str):
         self.fetch_btn.setEnabled(True)
@@ -516,6 +568,15 @@ class MainWindow(QMainWindow):
         is_audio = self.audio_radio.isChecked()
         self.audio_options.setVisible(is_audio)
         self.video_options.setVisible(not is_audio)
+        self._update_preview()
+
+    def _on_playlist_toggle_changed(self):
+        """Re-scan when playlist checkbox changes if we already have info."""
+        self._update_preview()
+        # If we have a current URL, re-scan with the new setting
+        url = self.url_input.text().strip()
+        if url and self._current_info:
+            self._on_fetch_info()
 
     def _toggle_batch_mode(self):
         visible = self.batch_toggle.isChecked()
@@ -524,6 +585,7 @@ class MainWindow(QMainWindow):
             self.batch_toggle.setText("- BATCH MODE")
         else:
             self.batch_toggle.setText("+ BATCH MODE")
+        self._update_preview()
 
     def _paste_from_clipboard(self):
         clipboard = QApplication.clipboard()
@@ -533,6 +595,89 @@ class MainWindow(QMainWindow):
                 self.batch_input.setPlainText(text)
             else:
                 self.url_input.setText(text.strip().split("\n")[0])
+
+    def _update_preview(self):
+        """Update the preview panel based on current state."""
+        # Batch mode preview
+        if self.batch_toggle.isChecked():
+            text = self.batch_input.toPlainText().strip()
+            urls = [u.strip() for u in text.split("\n") if u.strip()] if text else []
+            if urls:
+                fmt_label = self._get_format_label()
+                self.preview_summary.setText(
+                    f"{len(urls)} individual video(s) will be queued as {fmt_label}"
+                )
+                # Show first few URLs
+                shown = urls[:5]
+                lines = [f"  {i+1}. {u}" for i, u in enumerate(shown)]
+                if len(urls) > 5:
+                    lines.append(f"  ... and {len(urls) - 5} more")
+                self.preview_items.setText("\n".join(lines))
+                self.preview_items.setVisible(True)
+
+                # Duplicate check
+                dupes = self.manager.get_duplicate_urls(urls)
+                if dupes:
+                    self.preview_warning.setText(
+                        f"\u26a0 {len(dupes)} URL(s) already in queue (will be skipped)"
+                    )
+                    self.preview_warning.setVisible(True)
+                else:
+                    self.preview_warning.setVisible(False)
+
+                self.preview_panel.setVisible(True)
+            else:
+                self.preview_panel.setVisible(False)
+            return
+
+        # Single URL / scanned info preview
+        if not self._current_info:
+            self.preview_panel.setVisible(False)
+            return
+
+        info = self._current_info
+        fmt_label = self._get_format_label()
+        include_playlist = self.playlist_checkbox.isChecked()
+
+        if info.is_playlist and include_playlist:
+            count = len(info.playlist_entries)
+            self.preview_summary.setText(
+                f"PLAYLIST: {count} video(s) will be queued as {fmt_label}"
+            )
+            shown = info.playlist_entries[:5]
+            lines = [f"  {i+1}. {e.get('title', 'Unknown')}" for i, e in enumerate(shown)]
+            if count > 5:
+                lines.append(f"  ... and {count - 5} more")
+            self.preview_items.setText("\n".join(lines))
+            self.preview_items.setVisible(True)
+            self.preview_warning.setVisible(False)
+        else:
+            title = info.title or info.url
+            self.preview_summary.setText(
+                f"1 video will be queued: \"{title}\" as {fmt_label}"
+            )
+            self.preview_items.setVisible(False)
+
+            # Duplicate check
+            url = self.url_input.text().strip()
+            if url and self.manager.has_url(url):
+                self.preview_warning.setText(
+                    "\u26a0 This URL is already in the queue"
+                )
+                self.preview_warning.setVisible(True)
+            else:
+                self.preview_warning.setVisible(False)
+
+        self.preview_panel.setVisible(True)
+
+    def _get_format_label(self) -> str:
+        """Get a human-readable label for the currently selected format."""
+        if self.audio_radio.isChecked():
+            fmt_text = self.audio_format_combo.currentText()
+            br_text = self.bitrate_combo.currentText().split(" (")[0]
+            return f"{fmt_text} @ {br_text}"
+        else:
+            return f"Video ({self.quality_combo.currentText()})"
 
     def _on_start_download(self):
         # Determine format
@@ -546,26 +691,49 @@ class MainWindow(QMainWindow):
             quality = self.quality_combo.currentData()
             bitrate = "192"
 
-        # Batch mode
+        include_playlist = self.playlist_checkbox.isChecked()
+
+        # Batch mode: always treat each URL as a single video
         if self.batch_toggle.isChecked():
             text = self.batch_input.toPlainText().strip()
             if not text:
                 self._show_error("Enter at least one URL in batch mode.")
                 return
             urls = [u.strip() for u in text.split("\n") if u.strip()]
-            entries = [{"url": u, "title": ""} for u in urls]
-            self.manager.add_batch(entries, fmt=fmt, quality=quality, bitrate=bitrate)
+
+            # Filter out duplicates
+            dupes = self.manager.get_duplicate_urls(urls)
+            new_urls = [u for u in urls if u not in dupes]
+
+            if not new_urls:
+                self._show_error("All URLs are already in the queue.")
+                return
+
+            entries = [{"url": u, "title": ""} for u in new_urls]
+            # Batch always uses noplaylist=True (each URL = single video)
+            self.manager.add_batch(
+                entries, fmt=fmt, quality=quality, bitrate=bitrate, noplaylist=True
+            )
             self.batch_input.clear()
-            self.tabs.setCurrentIndex(1)  # Switch to queue tab
+            self.preview_panel.setVisible(False)
+            self.tabs.setCurrentIndex(1)
             return
 
-        # Playlist from scan
-        if self._current_info and self._current_info.is_playlist:
+        # Playlist from scan (only if checkbox is checked)
+        if (
+            self._current_info
+            and self._current_info.is_playlist
+            and include_playlist
+        ):
             entries = []
             for e in self._current_info.playlist_entries:
                 entries.append({"url": e["url"], "title": e.get("title", "")})
             if entries:
-                self.manager.add_batch(entries, fmt=fmt, quality=quality, bitrate=bitrate)
+                # Playlist items: each individual item uses noplaylist=True
+                self.manager.add_batch(
+                    entries, fmt=fmt, quality=quality, bitrate=bitrate, noplaylist=True
+                )
+                self.preview_panel.setVisible(False)
                 self.tabs.setCurrentIndex(1)
                 return
 
@@ -575,12 +743,21 @@ class MainWindow(QMainWindow):
             self._show_error("Enter a URL first.")
             return
 
+        # Duplicate check
+        if self.manager.has_url(url):
+            self._show_error("This URL is already in the queue.")
+            return
+
         title = ""
         if self._current_info and not self._current_info.is_playlist:
             title = self._current_info.title
 
-        self.manager.add_download(url, title=title, fmt=fmt, quality=quality, bitrate=bitrate)
-        self.tabs.setCurrentIndex(1)  # Switch to queue tab
+        # noplaylist=True ensures even a playlist URL downloads only the specific video
+        self.manager.add_download(
+            url, title=title, fmt=fmt, quality=quality, bitrate=bitrate, noplaylist=True
+        )
+        self.preview_panel.setVisible(False)
+        self.tabs.setCurrentIndex(1)
 
     def _on_browse_dir(self):
         path = QFileDialog.getExistingDirectory(
